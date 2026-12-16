@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # The k8s backend: each cluster is a namespace th-<id> on a long-lived k3s host reached with
-# kubectl (from Beams: through `tsh kube`). Design: docs/remote-kubernetes.md; the host's
+# kubectl (from Beams: through `tsh proxy kube`). Design: docs/remote-kubernetes.md; the host's
 # shared infra (registry, Traefik, buildkitd, janitor) is infra/k8s/, set up once.
 #
 # Images (Phase 3). No docker daemon is involved anywhere:
@@ -19,6 +19,7 @@
 #   BACKEND=k8s
 #   KUBE_CONTEXT       kubectl context of the harness host (REQUIRED: never the ambient one)
 #   KUBECONFIG         optional; e.g. lima's own file, to keep the harness off your others
+#   KUBE_PROXY_CLUSTER resource for `cluster kube-proxy`; uses a dedicated kubeconfig
 #   INGRESS_PORT       the harness Traefik port, 9443 (infra/k8s/manifests/harness-20-traefik.yaml)
 #   REGISTRY_PUSH      where THIS client pushes (default registry.lab.<domain>:<INGRESS_PORT>,
 #                      the TLS route through Traefik; *.lab resolves to 127.0.0.1, so it works
@@ -249,12 +250,29 @@ k8s_publish_artifacts() {
 }
 
 # ---- ops: host + infra ------------------------------------------------------------
+_k8s_proxy_config() { echo "$STATE_DIR/.kube-proxy-${TARGET:-default}.yaml"; }
+
+# Serve a dedicated kubeconfig at a stable path so later commands can use the same
+# cluster state even after the proxy restarts. The caller supervises the process.
+k8s_proxy() {
+  [ -n "${KUBE_PROXY_CLUSTER:-}" ] || die "set KUBE_PROXY_CLUSTER in targets/${TARGET:-default}.env"
+  _k8s_resolve_connection
+  require_cmd tsh flock
+  mkdir -p "$STATE_DIR"
+  umask 077
+  exec 9>"$HARNESS_KUBECONFIG.lock"
+  flock -n 9 || die "Kubernetes proxy already running for target '${TARGET:-default}'"
+  export KUBECONFIG="$HARNESS_KUBECONFIG" TELEPORT_KUBECONFIG="$HARNESS_KUBECONFIG"
+  exec tsh proxy kube --set-context-name="$HARNESS_KUBE_CONTEXT" -- "$KUBE_PROXY_CLUSTER"
+}
+
 # _k8s_resolve_connection — pin a NEW cluster's connection from the target: KUBE_CONTEXT is
 # required (never "whatever the kubeconfig's current context is", which `tsh kube login`
 # or `kubectl config use-context` can move at any time), KUBECONFIG optional.
 _k8s_resolve_connection() {
   [ -n "${KUBE_CONTEXT:-}" ] || die "the k8s backend needs KUBE_CONTEXT in targets/${TARGET:-default}.env (it never falls back to your kubeconfig's current context)"
   export HARNESS_KUBECONFIG="${KUBECONFIG:-}" HARNESS_KUBE_CONTEXT="$KUBE_CONTEXT"
+  if [ -n "${KUBE_PROXY_CLUSTER:-}" ]; then HARNESS_KUBECONFIG="$(_k8s_proxy_config)"; fi
 }
 
 be_k8s_use_cluster() {
@@ -270,7 +288,16 @@ be_k8s_preflight() {
   _k8s_resolve_connection      # what a new cluster records in meta.env
   tool_path crane >/dev/null
   kc get namespace "$K8S_SYSTEM_NS" >/dev/null 2>&1 \
-    || die "cannot reach namespace $K8S_SYSTEM_NS with kubectl (context $HARNESS_KUBE_CONTEXT) — is the host up and set up per infra/README.md?"
+    || die "$(_k8s_connection_error)"
+}
+
+_k8s_connection_error() {
+  echo "cannot reach namespace $K8S_SYSTEM_NS with kubectl (context $HARNESS_KUBE_CONTEXT)"
+  if [ -n "${KUBE_PROXY_CLUSTER:-}" ]; then
+    echo "Check that 'cluster --target ${TARGET:-default} kube-proxy' is running ($HARNESS_KUBECONFIG)."
+  else
+    echo "Check the host setup in infra/README.md."
+  fi
 }
 
 # _k8s_infra_problems — one line per missing piece of the shared infra (none = healthy).
@@ -301,7 +328,7 @@ be_k8s_doctor() {
     t1="$(date +%s)"
     pass "kubectl reaches $K8S_SYSTEM_NS(context $HARNESS_KUBE_CONTEXT) ($((t1 - t0))s round trip)"
   else
-    chk_fail "kubectl cannot reach namespace $K8S_SYSTEM_NS (context $HARNESS_KUBE_CONTEXT; infra/README.md)"
+    chk_fail "$(_k8s_connection_error)"
     return 0
   fi
   if tool_path crane >/dev/null && tool_path buildctl >/dev/null; then
@@ -371,9 +398,10 @@ be_k8s_auth_healthy() {
 }
 
 be_k8s_status() {
-  if ! kc get namespace "$(_k8s_ns "$1")" >/dev/null 2>&1; then
-    echo "gone (namespace deleted; 'teardown $1' clears the local state)"; return 0
-  fi
+  local ns
+  ns="$(kc get namespace "$(_k8s_ns "$1")" --ignore-not-found -o name)" \
+    || { echo "unknown (Kubernetes API unavailable)"; return 0; }
+  [ -n "$ns" ] || { echo "gone (namespace deleted; 'teardown $1' clears the local state)"; return 0; }
   local st; st="$(kc -n "$(_k8s_ns "$1")" get pod "$1-auth" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
   if [ -z "$st" ]; then echo "-"; elif be_k8s_auth_healthy "$1"; then echo "$st (ready)"; else echo "$st"; fi
 }
@@ -437,7 +465,7 @@ be_k8s_teardown() {
   # Everything the cluster made lives in its namespace (the route, the secrets, the PVCs).
   # Not waited on: deletion finishes in the background, and the janitor ignores it.
   kc delete namespace "$ns" --wait=false --ignore-not-found >/dev/null 2>&1 \
-    || hwarn "could not delete namespace $ns (kubectl -n $ns get all)"
+    || die "could not delete namespace $ns (context $HARNESS_KUBE_CONTEXT); local state retained"
 }
 
 # ---- ops: admin access ------------------------------------------------------------------
@@ -499,7 +527,7 @@ be_k8s_admin_run() {
 # be_k8s_remote_ls — "<id> <expires-at>" for every harness namespace on the host, whichever
 # client made it.
 be_k8s_remote_ls() {
-  kc get namespaces -l app.kubernetes.io/part-of=teleport-harness -o json 2>/dev/null | jq -r '
+  kc get namespaces -l app.kubernetes.io/part-of=teleport-harness -o json | jq -r '
     .items[] | .metadata.labels as $l | select($l["harness.teleport/cluster-id"])
     | "\($l["harness.teleport/cluster-id"]) \($l["harness.teleport/expires-at"] // "-")"'
 }

@@ -1,12 +1,137 @@
 # Design: a remote Kubernetes backend
 
-Status: **phases 1–5 built; Phase 6 in progress; Phase 0's "from Beams" half waiting on
-outer-Teleport onboarding.** See **Current state and handoff** right below. Companion to
-`docs/kubernetes.md`, which covers the *in-cluster k3s for operator tests*; this document
-is about running **the whole harness cluster** in a remote Kubernetes cluster instead of
-local docker compose.
+Phases 1–5 are built and Phase 6 is in progress. Beams can reach the harness host
+through `tsh proxy kube`. This document covers running the entire harness cluster
+in remote Kubernetes. [Kubernetes operator tests](kubernetes.md) use a separate
+in-cluster k3s.
 
-## Current state and handoff (2026-10-16)
+## Run from Beams
+
+Use `tsh kube ls` to find the Kubernetes resource. The harness host is currently
+`k3s` on the outer Teleport cluster. Create `targets/beams-k3s.env` in the harness
+checkout with your harness domain and the following settings.
+
+```sh
+BACKEND=k8s
+HARNESS_DOMAIN=example.com
+KUBE_PROXY_CLUSTER=k3s
+KUBE_CONTEXT=harness-k3s
+INGRESS_PORT=9443
+FORWARD=kubectl
+```
+
+From the checkout, start the proxy as a Beam service and check the target.
+
+```sh
+beamctl start --name harness-k3s-kube-proxy -- "$PWD/bin/cluster" --target beams-k3s kube-proxy
+bin/cluster --target beams-k3s doctor
+bin/cluster --target beams-k3s run-plan bots --package /path/to/teleport-linux-amd64-bin.tar.gz
+```
+
+`cluster kube-proxy` runs in the foreground and uses the Beam's existing
+Teleport identity. With `KUBE_PROXY_CLUSTER` set, the target uses
+`state/.kube-proxy-beams-k3s.yaml` and the explicit `KUBE_CONTEXT`. The path stays
+the same when the service restarts, so commands such as `logs` and `teardown`
+can keep using the recorded connection. `FORWARD=kubectl` separately carries
+traffic to Traefik for the registry and test clusters. After a proxy restart,
+restart the ingress forwarder if needed with `cluster --target beams-k3s forward stop`
+and `cluster --target beams-k3s forward start`.
+
+For one-off Kubernetes commands, `tsh proxy kube --exec` also works.
+
+```sh
+tsh proxy kube --set-context-name=harness-k3s --exec-cmd=kubectl \
+  --exec-arg=--context=harness-k3s --exec-arg=get --exec-arg=namespace \
+  --exec-arg=harness-system k3s
+```
+
+On Linux that command supplies a kubeconfig via an inherited
+`/proc/self/fd` path and closes the proxy when the command exits. Use the
+supervised proxy for harness runs that leave state or ingress forwarding
+behind. Direct kubeconfig targets can keep their existing `KUBECONFIG` and
+`KUBE_CONTEXT`.
+
+Verified on the real k3s host on 2026-12-16. From Beams, `doctor` passed,
+BuildKit answered through `kubectl exec`, and the `bots` plan passed all ten
+checks with the v18.11.15 release.
+
+### Personal Beams launch profile
+
+In `~/projects/beams/environments/local/`, keep the harness-specific settings in
+your personal profile. Keep the existing kubectl task and make `uv`, `jq`,
+`curl`, `openssl`, `dig` (from `dnsutils`), and `flock` (from `util-linux`)
+available. Stage `targets/beams-k3s.env` into the harness checkout after the
+clone task. If you want the proxy at launch, add a post task after the target
+file and kubectl tasks that starts the named `beamctl` service above. Use
+`beamctl show harness-k3s-kube-proxy` to find an existing service on task retry
+and `beamctl restart harness-k3s-kube-proxy` to restart it.
+
+Replace the old k3s bot join, tbot Kubernetes-output setup, and kubeconfig
+merge in this profile if their only consumer is the harness. The Beam's
+generated `~/AGENTS.md` already describes `tsh proxy kube --exec`. A personal
+instructions note can point agents at `bin/cluster --target beams-k3s doctor`
+and the named service. For local source builds, keep the Go task, install
+`make` and `gcc`, and set `HARNESS_CC=gcc` on amd64 Beams.
+
+### Build Teleport on buildbox
+
+Run the harness's native Go build on `tim@buildbox`, then copy the four
+linux/amd64 binaries into the Beam and use `--binary`. Buildbox has eight
+logical CPUs, 15 GiB of RAM, and persistent Go caches. Its Debian 12 glibc
+matches the harness runtime. It built the four OSS binaries from
+`39e5d4ea1ecc0` in 188 seconds with existing caches and some dependency
+downloads. Copying the 802 MiB of binaries through `tsh scp` took 14 seconds
+and their SHA-256 checksums matched. The `bots` plan passed all ten checks
+with those binaries. During that run, a proxy stop and restart confirmed
+that a failed teardown retains local state and the restarted proxy can
+read logs and tear down the same cluster.
+
+Open `tsh ssh tim@buildbox`, start `bash`, and build the exact commit in a
+scratch directory. For a commit outside buildbox's clone, fetch it there
+first. For uncommitted changes, use a separate source tree containing those
+changes on buildbox.
+
+```sh
+set -euo pipefail
+commit=39e5d4ea1ecc0598418f043a465ae8b7e8a2afe6  # replace with the Beam checkout's HEAD
+work=$(mktemp -d /tmp/harness-build.XXXXXXXX)
+mkdir "$work/src" "$work/bin"
+git -C ~/projects/core archive "$commit" | tar -x -C "$work/src"
+cd "$work/src"
+make ensure-webassets WEBASSETS_SKIP_BUILD=1
+export GOOS=linux GOARCH=amd64 CGO_ENABLED=1 CC=gcc
+go build -buildvcs=false -tags 'grpcnotrace webassets_embed' -ldflags '-s -w' \
+  -o "$work/bin/teleport" ./tool/teleport
+for tool in tctl tbot tsh; do
+  go build -buildvcs=false -tags grpcnotrace -ldflags '-s -w' -o "$work/bin/$tool" "./tool/$tool"
+done
+printf '%s\n' "$work/bin"
+```
+
+Back in the Beam, use the directory printed by the build.
+
+```sh
+artifacts=$(mktemp -d /tmp/harness-artifacts.XXXXXXXX)
+tsh scp -r tim@buildbox:/tmp/harness-build.XXXXXXXX/bin "$artifacts/"
+bin/cluster --target beams-k3s run-plan bots --binary "$artifacts/bin"
+```
+
+For Enterprise, use `make ensure-webassets-e WEBASSETS_SKIP_BUILD=1`, add
+`webassets_ent` to the teleport build tags, and build `./e/tool/teleport`.
+Supply `--ent --license-file <pem>` when running the harness with those
+binaries. Modules that declare `requires_repo` still need a `--repo` run for
+their checkout or component prebuilds.
+
+`rdocker` previously built Teleport through a stand-in Lima VM. On buildbox,
+`docker system dial-stdio` returned HTTP 200 through `tsh ssh`, and the
+`rdocker` unit tests passed. OpenSSH with the Beam's generated `tsh config`
+failed public-key authentication. The shim also needs a local Docker CLI,
+Mutagen for same-path bind mounts, and OpenSSH control sockets for forwarding.
+The harness's `--repo` compilation calls Go directly, so configuring a Docker
+context alone leaves that work in the Beam. The Kubernetes backend already
+uses the host's BuildKit for image builds.
+
+## Current state and handoff
 
 Everything below the line "Motivation" is the design, annotated with what was built
 (**Status:** paragraphs in §1–§6, **Done** notes in §8). This section is the summary a new
@@ -16,7 +141,7 @@ session needs to resume.
 
 | Phase | State | Commit |
 |---|---|---|
-| 0 host infra + spike | infra built and VM-tested (lima + CoreOS); **"from Beams" half NOT done** | eadefc7 |
+| 0 host infra + spike | infra built and VM-tested (lima + CoreOS); Beams Kubernetes proxy and ingress via `kubectl` verified on real k3s | eadefc7 |
 | 1 backend seam | done | 2f5b335 |
 | 2 translator | done | 23eff88 |
 | 3 image publishing | done (second client = a second checkout on the mac, not Beams) | 4e88fe8 |
@@ -83,10 +208,9 @@ still evidence: the same assertions fail for the same reasons.
 
 1. `docs_generic_oidc` on both backends (same machinery as docs_bound_keypair). Then
    Phase 6 is complete apart from the master-drift findings above.
-2. Phase 0 "from Beams": onboard the host to the outer Teleport (kube agent + a TCP app
-   `harness-ingress` → the node's :9443), set `FORWARD=tsh-app:harness-ingress`, repeat
-   the bots run from Beams, and measure `kubectl exec` latency through `tsh kube` (risk
-   list at the end of this doc). `tsh-app` forward mode is the only untested mode.
+2. To test the TCP app forward mode, publish `harness-ingress` to the node's
+   :9443, then run with `FORWARD=tsh-app:harness-ingress`. A BuildKit exec
+   through `tsh proxy kube --exec` took 0.25 seconds in one spot check.
 3. Real hardware: `infra/host/` (CoreOS) on the box; `test-libvirt.sh` is untested.
 4. Phase 7 (operator: vcluster or privileged k3s-in-pod) and Phase 8 (KubeVirt TPM spike).
 5. Smaller open items: registry GC (per-cluster artifact tags pile up); self-contained
@@ -191,7 +315,7 @@ Not in git, so recreate them:
   KUBECONFIG=$HOME/.lima/harness-k3s/copied-from-guest/kubeconfig.yaml   # write it out literally
   KUBE_CONTEXT=default          # REQUIRED; the harness never uses an ambient context
   INGRESS_PORT=9443
-  # FORWARD=none                # lima forwards 9443 itself; tsh-app:<app> from Beams
+  # FORWARD=none                # lima forwards 9443 itself
   ```
 - **Tools:** `uv`, `kubectl`, `jq`, `python3`, `make`; `crane`/`buildctl` download
   themselves (pinned, checksummed: `lib/tools.sh`). `--repo` builds also need a Go
@@ -273,7 +397,7 @@ client) — now a warning when `BACKEND=k8s`.
 Teleport Beams microVMs cannot run docker or rootless podman (no writable cgroupfs, no
 tun/fuse, root lacks the capabilities). They *can* reach resources through Teleport. So:
 a k3s box on the home network, onboarded to the outer Teleport cluster, reachable with
-`tsh kube`, hosts the disposable clusters; the harness drives it with `kubectl` from
+`tsh proxy kube`, hosts the disposable clusters; the harness drives it with `kubectl` from
 Beams **or** from the laptop, and both can reach the test clusters as users.
 
 ## Goals / non-goals
@@ -313,7 +437,7 @@ Non-goals
 ```
 
 Two independent paths from the client:
-- **Control plane:** `kubectl` through `tsh kube` (Teleport kube access) for apply / exec /
+- **Control plane:** `kubectl` through `tsh proxy kube` for apply / exec /
   logs / wait / delete.
 - **Data plane:** one local TCP forwarder on `127.0.0.1:9443` leading to the Traefik
   ingress. It serves every test cluster (SNI routes at the far end) and the registry.
@@ -338,28 +462,19 @@ stand-in (`infra/lima/`) applies the same manifests. Differences from the table 
 Traefik's CRDs are a vendored manifest, not a chart (too big for a Helm release); the
 registry Service has a fixed ClusterIP (`10.43.250.250`) so buildkitd can pin
 `registry.harness` to it; and the registry route carries an `http/1.1`-only TLSOption.
-**Not built yet:** the ACME CronJob (`infra/k8s/import-cert.sh` copies the docker
-ingress's cert in the meantime), onboarding to the outer Teleport (kube agent + the
-`harness-ingress` TCP app), and the RBAC hardening below.
+The kube agent is onboarded to the outer Teleport. The ACME CronJob,
+`harness-ingress` TCP app, and RBAC hardening below are still open.
+`infra/k8s/import-cert.sh` can copy the Docker ingress certificate.
 
 RBAC: the harness identity needs namespace create/delete plus full rights inside them —
 effectively admin on this box, so **the box is dedicated to the harness**. Hardening
 (later): a Teleport role whose `kubernetes_resources` limits namespaces to `th-*` and
 `harness-system`.
 
-Target config (`targets/remote.env`):
-```
-BACKEND=k8s
-KUBE_CONTEXT=<teleport-cluster>-<kube-cluster>   # from `tsh kube login`
-INGRESS_PORT=9443                                # ≠ the local docker ingress (8443)
-FORWARD=tsh-app:harness-ingress                  # or lan:<k3s-host> | kubectl
-REGISTRY_PUSH=registry.lab.<domain>:9443         # through the forwarder
-REGISTRY_PULL=registry.harness:5000              # what pods reference
-CLUSTER_TTL=24h
-```
-`HARNESS_DOMAIN`/DNS are unchanged: `*.lab.<domain> → 127.0.0.1` keeps working because
-every client puts its forwarder there. Using a different port per target keeps local
-docker clusters and remote ones from colliding on the laptop.
+See [Run from Beams](#run-from-beams) for the target settings. DNS maps
+`*.lab.<domain>` to `127.0.0.1`, where the client starts its forwarder.
+Distinct ingress ports let local Docker and remote Kubernetes targets
+share a laptop.
 
 ## 2. The backend seam
 
@@ -660,12 +775,10 @@ the laptop:
 0. **Host infra + spike.** `infra/k8s/` manifests + a setup section in this doc. *Exit:*
    from Beams, via the forwarder, `crane push` an image and a pod pulls it by its
    canonical name; `openssl s_client -servername x.lab.<domain>` reaches a dummy SNI route
-   with the LE cert; measure a `kubectl exec` round trip through `tsh kube`.
-   **Partly done (2026-10-15):** the infra exists, and push/pull, SNI passthrough with
-   verified TLS, buildkitd and the janitor all work from the MAC against lima and a
-   CoreOS VM. What remains is the "from Beams" half: onboard a host to the outer
-   Teleport, then repeat these checks through `tsh kube` + the TCP app and take the
-   latency number. None of that blocks phases 1–3.
+   with the LE cert; measure a `kubectl exec` round trip through `tsh proxy kube`.
+   From Beams, the registry push and pod pull worked via `FORWARD=kubectl`,
+   and a BuildKit exec took 0.25 seconds through the proxy. The TCP app
+   forward mode still needs a live check.
 1. **Backend seam, docker-only.** Move docker calls behind `lib/backend/docker.sh` and the
    `Cluster` factory with no behavior change. *Exit:* pytest green, `bots` plan green live.
    **Done (2026-10-16):** 253 tests pass; `bots` is 10/10 live on the
@@ -682,16 +795,15 @@ the laptop:
 3. **Image publishing.** crane base/teleport/artifact images, buildkitd side images, a
    registry-backed cache. *Exit:* the same `--package` key published from the laptop is a
    cache hit from Beams.
-   **Done (2026-10-16), except the "from Beams" half**, which waits on the Phase 0
-   onboarding. The second client was a fresh copy of the harness on the mac with an empty
+   **Verified on the Mac (2026-10-16).** The second client was a fresh copy of the harness on the mac with an empty
    `.cache`: `cluster build --package` was a cache hit, and a forced republish uploaded
    nothing (same manifest digest). See §4 for what was built and the buildkitd/qemu gotcha.
    The other cluster ops on `BACKEND=k8s` refuse with the phase they land in.
 4. **End to end.** `KubeCluster`, waves, teardown, log collection into the bundle.
    *Exit:* `bots` and `oidc-caching` plans run from Beams with the **same verdicts** as
    the docker backend on the same source, and `share` works on the bundle.
-   **Done (2026-10-16) from the mac against the lima stand-in; "from Beams" waits on
-   Phase 0.** On v18.11.0-rc.2: `bots` 10/10, and `oidc-caching` (all four modules, 26
+   **Verified on the Mac against the Lima stand-in (2026-10-16).**
+   On v18.11.0-rc.2, `bots` passed 10/10 and `oidc-caching` (all four modules, 26
    pods in 8 waves) gives the same verdict as docker on every one of its 52 checks; 90s
    end to end against docker's 53s. The bundle stages for `share` (checked with
    `harness gist-stage`; no gist was published) and gains `rendered/kube/`. What was built:

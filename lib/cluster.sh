@@ -134,7 +134,7 @@ cluster_ls() {
   # Clusters on the target's backend that ANOTHER client made (a Beams session, the
   # laptop): listed so they can be attached, managed and torn down from here.
   backend_use "${BACKEND:-docker}"
-  remote="$(be remote_ls 2>/dev/null || true)"
+  remote="$(be remote_ls)"
   local rid exp when
   while read -r rid exp; do
     [ -n "$rid" ] || continue
