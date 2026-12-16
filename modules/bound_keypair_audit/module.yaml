@@ -1,0 +1,32 @@
+# Core d988a2d39f5 restores audit emission in both bound_keypair token handlers.
+name: bound_keypair_audit
+description: >
+  Creating a bound keypair join token with tctl bots add and applying one with
+  tctl create both emit a structured join_token.create audit event.
+provides_feature: bound_keypair_audit
+requires_features: [bound_keypair]
+min_version: v19
+
+preconditions: |
+  output_file auth /var/lib/teleport/harness-bk-audit-created-token  # generated token name from tctl bots add
+  log_must_contain auth provision_token "bk-audit-upsert" has been created$  # successful tctl create response
+  audit_event join_token.create name=bk-audit-control join_method=iam code=TJT00I  # audit event for the IAM control token
+
+claims:
+  - id: create-audited
+    statement: Creating a bound keypair token through tctl bots add emits join_token.create.
+    why: |
+      - `tctl bots add` asks Auth to create a new bound keypair token and returns its generated name.
+      - The check reads the structured audit event for that exact name and verifies its code and join method.
+    artifacts: [checks.py]
+    checks: |
+      observation_equals host create-event code TJT00I
+      observation_equals host create-event join_method bound_keypair
+
+  - id: upsert-audited
+    statement: Applying a bound keypair token through tctl create emits join_token.create.
+    why: |
+      - `tctl create` uses the upsert RPC for a token resource. The bootstrap fixture has a distinct name so its audit event can be attributed to that operation.
+    artifacts: [bootstrap/upsert-token.yaml]
+    checks: |
+      audit_event join_token.create name=bk-audit-upsert join_method=bound_keypair code=TJT00I

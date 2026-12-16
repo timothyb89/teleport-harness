@@ -1,0 +1,9 @@
+kind: token
+version: v2
+metadata:
+  name: bk-audit-control
+spec:
+  roles: [Node]
+  join_method: iam
+  allow:
+    - aws_account: "123456789012"

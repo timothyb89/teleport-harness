@@ -1,0 +1,12 @@
+kind: token
+version: v2
+metadata:
+  name: bk-audit-upsert
+spec:
+  roles: [Bot]
+  bot_name: bk-audit-bot
+  join_method: bound_keypair
+  bound_keypair:
+    recovery:
+      mode: standard
+      limit: 1
