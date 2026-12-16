@@ -1,0 +1,81 @@
+name: legacy_bot_join
+description: >
+  The legacy join service can onboard and renew Machine ID bots using both the
+  current and pre-fix tbot binaries. Bound-keypair renewal keeps the bot instance
+  across a client upgrade. A token-based bot also joins through the legacy Proxy
+  endpoint and renews its credentials.
+provides_feature: legacy_bot_join
+requires_features: [bound_keypair]
+min_version: v19
+exclusive: true
+
+preconditions: |
+  observation_equals legacy-forge victim-initial joined yes      # the victim onboarded via its own token
+  observation_equals legacy-forge victim-initial generation 1    # ...as a fresh instance, so its ID is known
+  bot_joined forge-victim token
+
+claims:
+  - id: current-bound-keypair
+    statement: The current tbot can onboard and renew via legacy bound-keypair joining.
+    why: |
+      - A one-shot initializes a new bot through the Proxy. A second one-shot renews
+        using the stored TLS identity and join state.
+      - Each stage requires legacy fallback, a fresh certificate at the next generation,
+        and a successful API call.
+      - Auth's audit events must identify the same instance on both requests.
+    artifacts: [scripts/legacy-bot-join.sh, checks.py]
+    checks: |
+      log_must_contain legacy-bk-current ^PASS initial legacy
+      log_must_contain legacy-bk-current ^PASS renewal legacy
+      observation_equals host legacy-bk-current count 2
+      observation_equals host legacy-bk-current same_instance True
+
+  - id: previous-bound-keypair
+    statement: The pre-fix tbot can onboard and renew, and the current tbot can then renew the same instance.
+    why: |
+      - The unmodified pre-fix client uses the old protobuf definitions. It joins and
+        renews before the current client takes over the same storage.
+      - Each stage must issue a usable certificate via legacy fallback. The recovery
+        limit is one, so an unauthenticated recovery cannot stand in for renewal.
+    artifacts: [scripts/legacy-bot-join.sh, bootstrap/tokens.yaml.j2, checks.py]
+    checks: |
+      log_must_contain legacy-bk-previous ^PASS initial legacy
+      log_must_contain legacy-bk-previous ^PASS renewal legacy
+      log_must_contain legacy-bk-previous ^PASS upgrade legacy
+      observation_equals host legacy-bk-previous count 3
+      observation_equals host legacy-bk-previous same_instance True
+
+  - id: previous-token
+    statement: The pre-fix tbot can join with a token through the legacy Proxy HTTP endpoint and subsequently renew.
+    why: |
+      - Token onboarding exercises the legacy HTTP route. Its second one-shot uses
+        the normal certificate renewal RPC.
+      - Both certificates must authorize an API call.
+    artifacts: [scripts/legacy-bot-join.sh]
+    checks: |
+      log_must_contain legacy-token ^PASS initial legacy
+      log_must_contain legacy-token ^PASS renewal token-renewal
+      bot_joined legacy-token token
+
+  - id: forged-bot-parameters
+    statement: An unauthenticated client cannot set a bot instance ID or generation through the Proxy's legacy join endpoint.
+    why: |
+      **The attack.** Before the fix, `/webapi/host/credentials` forwarded the client's
+      JSON to Auth as the Proxy, and Auth trusted `bot_instance_id` and `bot_generation`.
+      Token joins are renewable, so a generation Auth cannot verify counts as a stolen
+      certificate. Auth then **locks the named instance**, and the lock targets only
+      the instance ID.
+      - The forger completes a valid join with a token for a *different* bot,
+        `forge-attacker`. It names the victim's instance with generation 99.
+      - With the fix, the fields are gone from the request and JSON decoding ignores them.
+        The join succeeds as a **fresh** instance at generation 1.
+      - Auth creates no lock on the victim's instance, and the victim then renews to
+        generation 2. Before the fix, each of these steps fails.
+    artifacts: [scripts/forge-bot-params.sh, bootstrap/tokens.yaml.j2, checks.py]
+    checks: |
+      observation_equals legacy-forge forged-join http_status 200            # the join challenge itself is legitimate
+      observation_equals legacy-forge forged-join adopted_victim_instance no # Auth minted its own instance ID
+      observation_equals legacy-forge forged-join issued_generation 1        # ...and ignored the forged generation
+      observation_equals host victim-locks readable yes
+      observation_equals host victim-locks count 0                           # no lock on the victim's instance
+      observation_equals legacy-forge victim-renewal generation 2            # the victim still renews

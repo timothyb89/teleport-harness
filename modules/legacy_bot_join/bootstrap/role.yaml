@@ -1,0 +1,8 @@
+kind: role
+version: v7
+metadata: {name: legacy-join-tester}
+spec:
+  allow:
+    rules:
+      - resources: [token]
+        verbs: [read, list]

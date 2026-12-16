@@ -1,0 +1,31 @@
+services:
+{% for name, joiner in joiners.items() %}
+  {{ name }}:
+    image: {{ image }}
+    platform: linux/amd64
+    container_name: {{ cluster_id }}-{{ name }}
+    entrypoint: [/bin/bash, /scripts/legacy-bot-join.sh]
+    command: [{{ name }}, {{ joiner.method }}, {{ joiner.client }}]
+    volumes:
+      - {{ scripts }}:/scripts:ro
+      - {{ out }}/config/legacy-bot.yaml:/etc/legacy-bot.yaml:ro
+{% if joiner.client == 'previous' %}
+      - {{ out }}/legacy-bot-join-client:/previous:ro
+{% endif %}
+    networks: [internal]
+    depends_on:
+      auth: {condition: service_healthy}
+{% endfor %}
+  legacy-forge:
+    image: {{ image }}
+    platform: linux/amd64
+    container_name: {{ cluster_id }}-legacy-forge
+    entrypoint: [/bin/bash, /scripts/forge-bot-params.sh]
+    environment:
+      PROXY_ADDR: "{{ fqdn }}:{{ port }}"
+    volumes:
+      - {{ scripts }}:/scripts:ro
+      - {{ out }}/config/legacy-bot.yaml:/etc/legacy-bot.yaml:ro
+    networks: [internal]
+    depends_on:
+      auth: {condition: service_healthy}

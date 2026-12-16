@@ -431,6 +431,22 @@ pairs share one config: nodename defaults to the OS hostname, set via compose `h
 NEGATIVE-CONTROLLED: 70/70 on the fix; on its parent exactly the predicted 22 FAIL — 7 CI/TF/
 bound_keypair methods accept single_use (github/gitlab already rejected it) and the oidc/kube
 second agents join — while `token` stays PROVEN. Admission-only for ec2/iam/gcp/azure/oracle/tpm),
+`legacy_bot_join` (the LEGACY join service after core `d6fad5b83cb` removed the trusted
+`BotInstanceID`/`BotGeneration`/`PreviousBotInstanceID` fields from `RegisterUsingTokenRequest`.
+There is no runtime switch to force legacy joining, so `prepare-test-build.py` wires Auth's
+existing `DisableJoinV1` test option to `HARNESS_TEST_DISABLE_JOIN_V1` in a SCRATCH source
+tree, and the module runs against that `--binary` build (built on buildbox), with an old tbot
+staged via `HARNESS_LEGACY_BOT_JOIN_OLD_TBOT`. Compatibility: current + pre-fix tbot onboard
+and renew via legacy bound_keypair (pre-fix then upgraded in place, same instance per the
+audit log), and pre-fix tbot joins via `token` over the Proxy HTTP endpoint. Security: a
+`legacy-forge` actor POSTs a valid `token` join for bot A to `/webapi/host/credentials`
+naming bot B's instance with generation 99. Pre-fix, Auth trusts the fields, refuses the join
+as a generation mismatch, and LOCKS B's instance — a cross-bot DoS from an unauthenticated
+endpoint. Two timing traps are handled in the script: a renewal right after onboarding reads
+the token through Auth's CACHE and sees no bound key, so it waits for the binding; and the
+Proxy's join forwarder can surface Auth's Unimplemented as `code = Unknown desc = EOF`.
+NEGATIVE-CONTROLLED: 21/21 on the fix, 16 PASS / 5 FAIL on a `d9c221f4b87` server where only
+the forge claim flips),
 `tbot`/`bound_keypair` differ only in join method + bootstrap + config; a new join-method module
 is a ~25-line `services.yml.j2` fragment + `bootstrap/` + `checks:`.
 Components today: `oidc-server` (shared IdP; serves the wildcard LE cert so the kube `oidc`

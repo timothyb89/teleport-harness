@@ -1,0 +1,770 @@
+objects:
+- apiVersion: v1
+  kind: Namespace
+  metadata:
+    name: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+      pod-security.kubernetes.io/enforce: privileged
+- apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: cm-auth-entrypoint-sh-6d9e4fb6
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  data:
+  - auth-entrypoint.sh
+  binaryData: []
+- apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: cm-auth-yaml-470aa137
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  data:
+  - auth.yaml
+  binaryData: []
+- apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: cm-bootstrap-480b084b
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  data:
+  - bots.manifest
+  - legacy_bot_join__role.yaml
+  - legacy_bot_join__tokens.yaml
+  binaryData: []
+- apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: cm-legacy-bot-join-e51c9d44
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  data:
+  - checks.py
+  - forge-bot-params.sh
+  - legacy-bot-join.sh
+  binaryData: []
+- apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: cm-legacy-bot-yaml-9c66e53b
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  data:
+  - legacy-bot.yaml
+  binaryData: []
+- apiVersion: v1
+  kind: PersistentVolumeClaim
+  metadata:
+    name: bind-apply-on-startup-fa025427
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    accessModes:
+    - ReadWriteOnce
+    resources:
+      requests:
+        storage: 1Gi
+- apiVersion: v1
+  kind: PersistentVolumeClaim
+  metadata:
+    name: vol-auth-data
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    accessModes:
+    - ReadWriteOnce
+    resources:
+      requests:
+        storage: 1Gi
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: auth
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    clusterIP: None
+    publishNotReadyAddresses: true
+    selector:
+      harness.teleport/pod: zz1-auth
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: zz1-auth
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    clusterIP: None
+    publishNotReadyAddresses: true
+    selector:
+      harness.teleport/pod: zz1-auth
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: legacy-bk-current
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    clusterIP: None
+    publishNotReadyAddresses: true
+    selector:
+      harness.teleport/pod: zz1-legacy-bk-current
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: zz1-legacy-bk-current
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    clusterIP: None
+    publishNotReadyAddresses: true
+    selector:
+      harness.teleport/pod: zz1-legacy-bk-current
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: legacy-bk-previous
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    clusterIP: None
+    publishNotReadyAddresses: true
+    selector:
+      harness.teleport/pod: zz1-legacy-bk-previous
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: zz1-legacy-bk-previous
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    clusterIP: None
+    publishNotReadyAddresses: true
+    selector:
+      harness.teleport/pod: zz1-legacy-bk-previous
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: legacy-forge
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    clusterIP: None
+    publishNotReadyAddresses: true
+    selector:
+      harness.teleport/pod: zz1-legacy-forge
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: zz1-legacy-forge
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    clusterIP: None
+    publishNotReadyAddresses: true
+    selector:
+      harness.teleport/pod: zz1-legacy-forge
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: legacy-token
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    clusterIP: None
+    publishNotReadyAddresses: true
+    selector:
+      harness.teleport/pod: zz1-legacy-token
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: zz1-legacy-token
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    clusterIP: None
+    publishNotReadyAddresses: true
+    selector:
+      harness.teleport/pod: zz1-legacy-token
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: ingress
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    selector:
+      harness.teleport/pod: zz1-auth
+    ports:
+    - name: web
+      port: 8443
+      targetPort: 8443
+- apiVersion: traefik.io/v1alpha1
+  kind: IngressRouteTCP
+  metadata:
+    name: auth
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    entryPoints:
+    - harness
+    routes:
+    - match: HostSNI(`zz1.lab.example.com`) || HostSNI(`7a7a312e6c61622e6578616d706c652e636f6d.teleport.cluster.local`)
+        || HostSNIRegexp(`^.+\.zz1\.lab\.example\.com$`)
+      services:
+      - name: ingress
+        port: 8443
+    tls:
+      passthrough: true
+- apiVersion: v1
+  kind: ConfigMap
+  metadata:
+    name: harness-dns
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  data:
+  - Corefile
+  binaryData: []
+- apiVersion: v1
+  kind: Service
+  metadata:
+    name: harness-dns
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+  spec:
+    selector:
+      harness.teleport/pod: harness-dns
+    ports:
+    - name: dns
+      port: 53
+      protocol: UDP
+    - name: dns-tcp
+      port: 53
+      protocol: TCP
+- apiVersion: v1
+  kind: Pod
+  metadata:
+    name: harness-dns
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+      harness.teleport/pod: harness-dns
+  spec:
+    restartPolicy: Always
+    enableServiceLinks: false
+    automountServiceAccountToken: false
+    terminationGracePeriodSeconds: 5
+    containers:
+    - name: coredns
+      image: coredns/coredns:1.12.1
+      args:
+      - -conf
+      - /etc/coredns/Corefile
+      readinessProbe:
+        httpGet:
+          path: /ready
+          port: 8181
+        periodSeconds: 2
+      volumeMounts:
+      - name: corefile
+        mountPath: /etc/coredns
+    volumes:
+    - name: corefile
+      configMap:
+        name: harness-dns
+- apiVersion: v1
+  kind: Pod
+  metadata:
+    name: zz1-auth
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+      harness.teleport/pod: zz1-auth
+  spec:
+    restartPolicy: Always
+    enableServiceLinks: false
+    automountServiceAccountToken: false
+    terminationGracePeriodSeconds: 10
+    securityContext:
+      seLinuxOptions:
+        level: s0:c874,c236
+    volumes:
+    - name: secret-wildcard-cert
+      secret:
+        secretName: wildcard-cert
+    - name: cm-auth-yaml-470aa137
+      configMap:
+        name: cm-auth-yaml-470aa137
+        items:
+        - key: auth.yaml
+          path: auth.yaml
+    - name: cm-bootstrap-480b084b
+      configMap:
+        name: cm-bootstrap-480b084b
+        items:
+        - key: bots.manifest
+          path: bots.manifest
+        - key: legacy_bot_join__role.yaml
+          path: legacy_bot_join__role.yaml
+        - key: legacy_bot_join__tokens.yaml
+          path: legacy_bot_join__tokens.yaml
+    - name: bind-apply-on-startup-fa025427
+      persistentVolumeClaim:
+        claimName: bind-apply-on-startup-fa025427
+    - name: cm-auth-entrypoint-sh-6d9e4fb6
+      configMap:
+        name: cm-auth-entrypoint-sh-6d9e4fb6
+        items:
+        - key: auth-entrypoint.sh
+          path: auth-entrypoint.sh
+          mode: 493
+    - name: vol-auth-data
+      persistentVolumeClaim:
+        claimName: vol-auth-data
+    containers:
+    - name: auth
+      image: registry.harness:5000/teleport-harness:test
+      command:
+      - /scripts/auth-entrypoint.sh
+      env:
+      - name: HARNESS_TEST_DISABLE_JOIN_V1
+        value: 'yes'
+      volumeMounts:
+      - name: secret-wildcard-cert
+        mountPath: /certs
+        readOnly: true
+      - name: cm-auth-yaml-470aa137
+        mountPath: /etc/teleport/auth.yaml
+        readOnly: true
+        subPath: auth.yaml
+      - name: cm-bootstrap-480b084b
+        mountPath: /bootstrap
+        readOnly: true
+      - name: bind-apply-on-startup-fa025427
+        mountPath: /apply-on-startup
+      - name: cm-auth-entrypoint-sh-6d9e4fb6
+        mountPath: /scripts/auth-entrypoint.sh
+        readOnly: true
+        subPath: auth-entrypoint.sh
+      - name: vol-auth-data
+        mountPath: /var/lib/teleport
+        readOnly: false
+      readinessProbe:
+        exec:
+          command:
+          - sh
+          - -c
+          - curl -fsS http://localhost:3000/healthz && test -f /tmp/bootstrap-done
+        periodSeconds: 5
+        timeoutSeconds: 3
+        failureThreshold: 40
+    dnsPolicy: None
+    dnsConfig:
+      nameservers: []
+      searches:
+      - th-zz1.svc.cluster.local
+      - svc.cluster.local
+      - cluster.local
+      options:
+      - name: ndots
+        value: '5'
+- apiVersion: v1
+  kind: Pod
+  metadata:
+    name: zz1-legacy-bk-current
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+      harness.teleport/pod: zz1-legacy-bk-current
+  spec:
+    restartPolicy: Never
+    enableServiceLinks: false
+    automountServiceAccountToken: false
+    terminationGracePeriodSeconds: 10
+    securityContext:
+      seLinuxOptions:
+        level: s0:c874,c236
+    volumes:
+    - name: cm-legacy-bot-join-e51c9d44
+      configMap:
+        name: cm-legacy-bot-join-e51c9d44
+        items:
+        - key: checks.py
+          path: checks.py
+          mode: 493
+        - key: forge-bot-params.sh
+          path: forge-bot-params.sh
+          mode: 493
+        - key: legacy-bot-join.sh
+          path: legacy-bot-join.sh
+          mode: 493
+    - name: cm-legacy-bot-yaml-9c66e53b
+      configMap:
+        name: cm-legacy-bot-yaml-9c66e53b
+        items:
+        - key: legacy-bot.yaml
+          path: legacy-bot.yaml
+    containers:
+    - name: legacy-bk-current
+      image: registry.harness:5000/teleport-harness:test
+      command:
+      - /bin/bash
+      - /scripts/legacy-bot-join.sh
+      args:
+      - legacy-bk-current
+      - bound_keypair
+      - current
+      volumeMounts:
+      - name: cm-legacy-bot-join-e51c9d44
+        mountPath: /scripts
+        readOnly: true
+      - name: cm-legacy-bot-yaml-9c66e53b
+        mountPath: /etc/legacy-bot.yaml
+        readOnly: true
+        subPath: legacy-bot.yaml
+    dnsPolicy: None
+    dnsConfig:
+      nameservers: []
+      searches:
+      - th-zz1.svc.cluster.local
+      - svc.cluster.local
+      - cluster.local
+      options:
+      - name: ndots
+        value: '5'
+- apiVersion: v1
+  kind: Pod
+  metadata:
+    name: zz1-legacy-bk-previous
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+      harness.teleport/pod: zz1-legacy-bk-previous
+  spec:
+    restartPolicy: Never
+    enableServiceLinks: false
+    automountServiceAccountToken: false
+    terminationGracePeriodSeconds: 10
+    securityContext:
+      seLinuxOptions:
+        level: s0:c874,c236
+    volumes:
+    - name: cm-legacy-bot-join-e51c9d44
+      configMap:
+        name: cm-legacy-bot-join-e51c9d44
+        items:
+        - key: checks.py
+          path: checks.py
+          mode: 493
+        - key: forge-bot-params.sh
+          path: forge-bot-params.sh
+          mode: 493
+        - key: legacy-bot-join.sh
+          path: legacy-bot-join.sh
+          mode: 493
+    - name: cm-legacy-bot-yaml-9c66e53b
+      configMap:
+        name: cm-legacy-bot-yaml-9c66e53b
+        items:
+        - key: legacy-bot.yaml
+          path: legacy-bot.yaml
+    - name: art-legacy-bot-join-client-c83e2c31
+      emptyDir: {}
+    initContainers:
+    - name: artifact-0
+      image: registry.harness:5000/harness-artifact:zz1-art-legacy-bot-join-client-c83e2c31
+      command:
+      - sh
+      - -c
+      - cp -R /artifact/. /dst/
+      volumeMounts:
+      - name: art-legacy-bot-join-client-c83e2c31
+        mountPath: /dst
+    containers:
+    - name: legacy-bk-previous
+      image: registry.harness:5000/teleport-harness:test
+      command:
+      - /bin/bash
+      - /scripts/legacy-bot-join.sh
+      args:
+      - legacy-bk-previous
+      - bound_keypair
+      - previous
+      volumeMounts:
+      - name: cm-legacy-bot-join-e51c9d44
+        mountPath: /scripts
+        readOnly: true
+      - name: cm-legacy-bot-yaml-9c66e53b
+        mountPath: /etc/legacy-bot.yaml
+        readOnly: true
+        subPath: legacy-bot.yaml
+      - name: art-legacy-bot-join-client-c83e2c31
+        mountPath: /previous
+        readOnly: true
+    dnsPolicy: None
+    dnsConfig:
+      nameservers: []
+      searches:
+      - th-zz1.svc.cluster.local
+      - svc.cluster.local
+      - cluster.local
+      options:
+      - name: ndots
+        value: '5'
+- apiVersion: v1
+  kind: Pod
+  metadata:
+    name: zz1-legacy-forge
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+      harness.teleport/pod: zz1-legacy-forge
+  spec:
+    restartPolicy: Never
+    enableServiceLinks: false
+    automountServiceAccountToken: false
+    terminationGracePeriodSeconds: 10
+    securityContext:
+      seLinuxOptions:
+        level: s0:c874,c236
+    volumes:
+    - name: cm-legacy-bot-join-e51c9d44
+      configMap:
+        name: cm-legacy-bot-join-e51c9d44
+        items:
+        - key: checks.py
+          path: checks.py
+          mode: 493
+        - key: forge-bot-params.sh
+          path: forge-bot-params.sh
+          mode: 493
+        - key: legacy-bot-join.sh
+          path: legacy-bot-join.sh
+          mode: 493
+    - name: cm-legacy-bot-yaml-9c66e53b
+      configMap:
+        name: cm-legacy-bot-yaml-9c66e53b
+        items:
+        - key: legacy-bot.yaml
+          path: legacy-bot.yaml
+    containers:
+    - name: legacy-forge
+      image: registry.harness:5000/teleport-harness:test
+      command:
+      - /bin/bash
+      - /scripts/forge-bot-params.sh
+      env:
+      - name: PROXY_ADDR
+        value: zz1.lab.example.com:8443
+      volumeMounts:
+      - name: cm-legacy-bot-join-e51c9d44
+        mountPath: /scripts
+        readOnly: true
+      - name: cm-legacy-bot-yaml-9c66e53b
+        mountPath: /etc/legacy-bot.yaml
+        readOnly: true
+        subPath: legacy-bot.yaml
+    dnsPolicy: None
+    dnsConfig:
+      nameservers: []
+      searches:
+      - th-zz1.svc.cluster.local
+      - svc.cluster.local
+      - cluster.local
+      options:
+      - name: ndots
+        value: '5'
+- apiVersion: v1
+  kind: Pod
+  metadata:
+    name: zz1-legacy-token
+    namespace: th-zz1
+    labels:
+      app.kubernetes.io/part-of: teleport-harness
+      harness.teleport/cluster-id: zz1
+      harness.teleport/pod: zz1-legacy-token
+  spec:
+    restartPolicy: Never
+    enableServiceLinks: false
+    automountServiceAccountToken: false
+    terminationGracePeriodSeconds: 10
+    securityContext:
+      seLinuxOptions:
+        level: s0:c874,c236
+    volumes:
+    - name: cm-legacy-bot-join-e51c9d44
+      configMap:
+        name: cm-legacy-bot-join-e51c9d44
+        items:
+        - key: checks.py
+          path: checks.py
+          mode: 493
+        - key: forge-bot-params.sh
+          path: forge-bot-params.sh
+          mode: 493
+        - key: legacy-bot-join.sh
+          path: legacy-bot-join.sh
+          mode: 493
+    - name: cm-legacy-bot-yaml-9c66e53b
+      configMap:
+        name: cm-legacy-bot-yaml-9c66e53b
+        items:
+        - key: legacy-bot.yaml
+          path: legacy-bot.yaml
+    - name: art-legacy-bot-join-client-c83e2c31
+      emptyDir: {}
+    initContainers:
+    - name: artifact-0
+      image: registry.harness:5000/harness-artifact:zz1-art-legacy-bot-join-client-c83e2c31
+      command:
+      - sh
+      - -c
+      - cp -R /artifact/. /dst/
+      volumeMounts:
+      - name: art-legacy-bot-join-client-c83e2c31
+        mountPath: /dst
+    containers:
+    - name: legacy-token
+      image: registry.harness:5000/teleport-harness:test
+      command:
+      - /bin/bash
+      - /scripts/legacy-bot-join.sh
+      args:
+      - legacy-token
+      - token
+      - previous
+      volumeMounts:
+      - name: cm-legacy-bot-join-e51c9d44
+        mountPath: /scripts
+        readOnly: true
+      - name: cm-legacy-bot-yaml-9c66e53b
+        mountPath: /etc/legacy-bot.yaml
+        readOnly: true
+        subPath: legacy-bot.yaml
+      - name: art-legacy-bot-join-client-c83e2c31
+        mountPath: /previous
+        readOnly: true
+    dnsPolicy: None
+    dnsConfig:
+      nameservers: []
+      searches:
+      - th-zz1.svc.cluster.local
+      - svc.cluster.local
+      - cluster.local
+      options:
+      - name: ndots
+        value: '5'
+plan:
+  namespace: th-zz1
+  order:
+  - - zz1-auth
+  - - zz1-legacy-bk-current
+    - zz1-legacy-bk-previous
+    - zz1-legacy-forge
+    - zz1-legacy-token
+  pods:
+    zz1-auth:
+      needs: []
+      unhealthy_after: 213
+    zz1-legacy-bk-current:
+      needs:
+      - pod: zz1-auth
+        condition: ready
+    zz1-legacy-bk-previous:
+      needs:
+      - pod: zz1-auth
+        condition: ready
+    zz1-legacy-forge:
+      needs:
+      - pod: zz1-auth
+        condition: ready
+    zz1-legacy-token:
+      needs:
+      - pod: zz1-auth
+        condition: ready
+  dns:
+    pod: harness-dns
+    service: harness-dns
+    aliases:
+      zz1.lab.example.com: zz1-auth.th-zz1.svc.cluster.local
+  services:
+    auth:
+      pod: zz1-auth
+      container: auth
+    legacy-bk-current:
+      pod: zz1-legacy-bk-current
+      container: legacy-bk-current
+    legacy-bk-previous:
+      pod: zz1-legacy-bk-previous
+      container: legacy-bk-previous
+    legacy-forge:
+      pod: zz1-legacy-forge
+      container: legacy-forge
+    legacy-token:
+      pod: zz1-legacy-token
+      container: legacy-token
+  secrets:
+  - name: wildcard-cert
+    from: harness-system
+  artifacts:
+  - image: registry.harness:5000/harness-artifact:zz1-art-legacy-bot-join-client-c83e2c31
+    source: $STATE/legacy-bot-join-client
+    kind: dir
+  pullbacks:
+  - source: apply-on-startup
+    pod: zz1-auth
+    container: auth
+    path: /apply-on-startup
+  local_images:
+  - teleport-harness:test

@@ -1,0 +1,14 @@
+auth_env:
+  HARNESS_TEST_DISABLE_JOIN_V1: "yes"
+
+joiners:
+  legacy-bk-current:  {method: bound_keypair, client: current}
+  legacy-bk-previous: {method: bound_keypair, client: previous}
+  legacy-token:       {method: token, client: previous}
+
+bots:
+  - {name: legacy-bk-current, roles: legacy-join-tester, token: legacy-bk-current-token}
+  - {name: legacy-bk-previous, roles: legacy-join-tester, token: legacy-bk-previous-token}
+  - {name: legacy-token, roles: legacy-join-tester, token: legacy-token-token}
+  - {name: forge-victim, roles: legacy-join-tester, token: forge-victim-token}
+  - {name: forge-attacker, roles: legacy-join-tester, token: forge-attacker-token}

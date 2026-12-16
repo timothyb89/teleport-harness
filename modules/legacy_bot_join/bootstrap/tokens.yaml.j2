@@ -1,0 +1,29 @@
+{% for name, joiner in joiners.items() %}
+---
+kind: token
+version: v2
+metadata: {name: {{ name }}-token}
+spec:
+  roles: [Bot]
+  bot_name: {{ name }}
+  join_method: {{ joiner.method }}
+{% if joiner.method == 'bound_keypair' %}
+  bound_keypair:
+    onboarding:
+      registration_secret: {{ name }}-registration
+    recovery:
+      limit: 1
+{% endif %}
+{% endfor %}
+{# Forged-parameter case: the victim's own join token, and a valid token for a
+   DIFFERENT bot that the forger presents alongside the victim's instance ID. #}
+{% for name in ['forge-victim', 'forge-attacker'] %}
+---
+kind: token
+version: v2
+metadata: {name: {{ name }}-token}
+spec:
+  roles: [Bot]
+  bot_name: {{ name }}
+  join_method: token
+{% endfor %}
